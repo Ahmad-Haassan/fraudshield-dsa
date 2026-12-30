@@ -1,5 +1,8 @@
 # FraudShield — Banking Fraud Detection & Prevention System
 
+**Live Demo (Vercel):** https://fraudshield-dsa.vercel.app  
+**GitHub Repository:** https://github.com/Ahmad-Haassan/fraudshield-dsa
+
 Full-stack local application using **React + TypeScript + Vite + Tailwind CSS + Express + Socket.IO** and a compiled **C++17 DSA engine** (`dsa/fraudshield_dsa`).
 
 ## Architecture
