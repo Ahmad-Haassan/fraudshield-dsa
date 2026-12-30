@@ -1,0 +1,194 @@
+-- FraudShield Reference MySQL 8+ Schema (for local MySQL setup)
+-- Note: MySQL is not preinstalled in the browser preview runtime; run this locally
+-- when configuring MYSQL_HOST / MYSQL_USER / MYSQL_PASSWORD / MYSQL_DATABASE.
+
+CREATE DATABASE IF NOT EXISTS fraudshield CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE fraudshield;
+
+CREATE TABLE IF NOT EXISTS users (
+  id VARCHAR(24) PRIMARY KEY,
+  mode ENUM('REAL','DEMO') NOT NULL DEFAULT 'REAL',
+  username VARCHAR(64) NOT NULL,
+  email VARCHAR(120) NOT NULL,
+  full_name VARCHAR(120) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  role ENUM('CUSTOMER','ANALYST','SUPERVISOR','ADMIN','AUDITOR','SERVICE') NOT NULL,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  activated_by VARCHAR(24) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_mode_username (mode, username),
+  UNIQUE KEY uq_mode_email (mode, email)
+);
+
+CREATE TABLE IF NOT EXISTS accounts (
+  id VARCHAR(24) PRIMARY KEY,
+  mode ENUM('REAL','DEMO') NOT NULL DEFAULT 'REAL',
+  owner_user_id VARCHAR(24) NULL,
+  account_number VARCHAR(20) NOT NULL,
+  holder_name VARCHAR(120) NOT NULL,
+  balance BIGINT NOT NULL DEFAULT 0,
+  currency CHAR(3) NOT NULL DEFAULT 'PKR',
+  daily_limit BIGINT NOT NULL DEFAULT 500000,
+  per_txn_limit BIGINT NOT NULL DEFAULT 250000,
+  status ENUM('PENDING','ACTIVE','FROZEN','RESTRICTED','CLOSED') NOT NULL DEFAULT 'ACTIVE',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_mode_accnum (mode, account_number),
+  CONSTRAINT fk_acc_owner FOREIGN KEY (owner_user_id) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS beneficiaries (
+  id VARCHAR(24) PRIMARY KEY,
+  mode ENUM('REAL','DEMO') NOT NULL DEFAULT 'REAL',
+  owner_user_id VARCHAR(24) NOT NULL,
+  account_number VARCHAR(20) NOT NULL,
+  nickname VARCHAR(100) NOT NULL,
+  flagged TINYINT(1) NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_ben_owner FOREIGN KEY (owner_user_id) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS transactions (
+  id VARCHAR(24) PRIMARY KEY,
+  mode ENUM('REAL','DEMO') NOT NULL DEFAULT 'REAL',
+  type ENUM('TRANSFER','REVERSAL') NOT NULL,
+  sender VARCHAR(20) NOT NULL,
+  receiver VARCHAR(20) NOT NULL,
+  amount BIGINT NOT NULL,
+  status ENUM('RECEIVED','HELD','COMPLETED','BLOCKED') NOT NULL,
+  risk_score INT NOT NULL DEFAULT 0,
+  risk_level ENUM('LOW','MEDIUM','HIGH') NOT NULL DEFAULT 'LOW',
+  idempotency_key VARCHAR(80) NULL,
+  device_id VARCHAR(80) NULL,
+  ip_address VARCHAR(64) NULL,
+  location VARCHAR(80) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_mode_idem (mode, idempotency_key),
+  INDEX idx_txn_mode_date (mode, created_at)
+);
+
+CREATE TABLE IF NOT EXISTS risk_assessments (
+  txn_id VARCHAR(24) PRIMARY KEY,
+  mode ENUM('REAL','DEMO') NOT NULL DEFAULT 'REAL',
+  score INT NOT NULL,
+  risk_level ENUM('LOW','MEDIUM','HIGH') NOT NULL,
+  otp_burst TINYINT(1) NOT NULL DEFAULT 0,
+  failed_otp_attempts TINYINT(1) NOT NULL DEFAULT 0,
+  new_device TINYINT(1) NOT NULL DEFAULT 0,
+  suspicious_ip TINYINT(1) NOT NULL DEFAULT 0,
+  large_amount TINYINT(1) NOT NULL DEFAULT 0,
+  short_window_velocity TINYINT(1) NOT NULL DEFAULT 0,
+  unusual_pattern TINYINT(1) NOT NULL DEFAULT 0,
+  flagged_beneficiary TINYINT(1) NOT NULL DEFAULT 0,
+  recommended ENUM('COMPLETE','HOLD','BLOCK') NOT NULL,
+  CONSTRAINT fk_risk_txn FOREIGN KEY (txn_id) REFERENCES transactions(id)
+);
+
+CREATE TABLE IF NOT EXISTS otp_challenges (
+  id VARCHAR(24) PRIMARY KEY,
+  mode ENUM('REAL','DEMO') NOT NULL DEFAULT 'REAL',
+  user_id VARCHAR(24) NOT NULL,
+  txn_id VARCHAR(24) NOT NULL,
+  code_hash CHAR(64) NOT NULL,
+  salt CHAR(32) NOT NULL,
+  attempts INT NOT NULL DEFAULT 0,
+  max_attempts INT NOT NULL DEFAULT 3,
+  expires_at DATETIME NOT NULL,
+  verified TINYINT(1) NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS investigation_reports (
+  id VARCHAR(24) PRIMARY KEY,
+  mode ENUM('REAL','DEMO') NOT NULL DEFAULT 'REAL',
+  case_id VARCHAR(24) NOT NULL,
+  customer_id VARCHAR(24) NOT NULL,
+  txn_id VARCHAR(24) NOT NULL,
+  version INT NOT NULL DEFAULT 1,
+  parent_report_id VARCHAR(24) NULL,
+  status ENUM('DRAFT','SUBMITTED','SUPERVISOR_REVIEWED','FINALIZED') NOT NULL DEFAULT 'DRAFT',
+  risk_score INT NOT NULL,
+  risk_level ENUM('LOW','MEDIUM','HIGH') NOT NULL,
+  findings TEXT NOT NULL,
+  analyst_recommendation ENUM('APPROVE','REJECT','KEEP_ON_HOLD') NOT NULL,
+  supervisor_comments TEXT NULL,
+  supervisor_recommendation ENUM('APPROVE','REJECT','KEEP_ON_HOLD') NULL,
+  admin_decision ENUM('APPROVE','REJECT','KEEP_ON_HOLD') NULL,
+  created_by VARCHAR(120) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS review_requests (
+  id VARCHAR(24) PRIMARY KEY,
+  mode ENUM('REAL','DEMO') NOT NULL DEFAULT 'REAL',
+  txn_id VARCHAR(24) NOT NULL,
+  customer_id VARCHAR(24) NOT NULL,
+  reason TEXT NOT NULL,
+  status ENUM('PENDING','IN_REVIEW','APPROVED','REJECTED','KEEP_ON_HOLD') NOT NULL DEFAULT 'PENDING',
+  admin_note TEXT NULL,
+  decided_by VARCHAR(120) NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id VARCHAR(24) PRIMARY KEY,
+  mode ENUM('REAL','DEMO') NOT NULL DEFAULT 'REAL',
+  user_name VARCHAR(120) NOT NULL,
+  action VARCHAR(80) NOT NULL,
+  entity_type VARCHAR(40) NOT NULL,
+  entity_id VARCHAR(40) NOT NULL,
+  prev_hash CHAR(64) NOT NULL,
+  hash CHAR(64) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+DELIMITER $$
+CREATE PROCEDURE sp_atomic_settle_transfer(
+  IN p_mode ENUM('REAL','DEMO'),
+  IN p_sender VARCHAR(20),
+  IN p_receiver VARCHAR(20),
+  IN p_amount BIGINT,
+  IN p_txn_id VARCHAR(24)
+)
+BEGIN
+  DECLARE v_balance BIGINT DEFAULT 0;
+  DECLARE v_sender_status VARCHAR(20);
+  DECLARE v_receiver_status VARCHAR(20);
+
+  START TRANSACTION;
+    SELECT balance, status INTO v_balance, v_sender_status
+      FROM accounts WHERE mode = p_mode AND account_number = p_sender FOR UPDATE;
+    SELECT status INTO v_receiver_status
+      FROM accounts WHERE mode = p_mode AND account_number = p_receiver FOR UPDATE;
+
+    IF v_sender_status <> 'ACTIVE' OR v_receiver_status <> 'ACTIVE' THEN
+      ROLLBACK;
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Both accounts must be ACTIVE';
+    END IF;
+    IF v_balance < p_amount THEN
+      ROLLBACK;
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Insufficient sender balance';
+    END IF;
+
+    UPDATE accounts SET balance = balance - p_amount
+      WHERE mode = p_mode AND account_number = p_sender;
+    UPDATE accounts SET balance = balance + p_amount
+      WHERE mode = p_mode AND account_number = p_receiver;
+    UPDATE transactions SET status = 'COMPLETED'
+      WHERE mode = p_mode AND id = p_txn_id;
+  COMMIT;
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE TRIGGER trg_audit_chain_before_insert
+BEFORE INSERT ON audit_logs
+FOR EACH ROW
+BEGIN
+  DECLARE v_prev CHAR(64) DEFAULT '0000000000000000000000000000000000000000000000000000000000000000';
+  SELECT hash INTO v_prev FROM audit_logs
+    WHERE mode = NEW.mode ORDER BY created_at DESC, id DESC LIMIT 1;
+  SET NEW.prev_hash = COALESCE(v_prev, '0000000000000000000000000000000000000000000000000000000000000000');
+  SET NEW.hash = SHA2(CONCAT(NEW.prev_hash, '|', NEW.id, '|', NEW.mode, '|', NEW.user_name, '|', NEW.action, '|', NEW.entity_type, '|', NEW.entity_id), 256);
+END$$
+DELIMITER ;

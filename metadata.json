@@ -1,0 +1,6 @@
+{
+  "name": "FraudShield",
+  "description": "Bank fraud monitoring and transaction risk operations dashboard for PKR accounts, alerts, OTP verification, reversals, and investigation cases.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

@@ -1,0 +1,13 @@
+FraudShield website: run it on Windows (Command Prompt, in this folder)
+
+1) Once:      npm install --legacy-peer-deps
+2) Once, for the DSA page (needs the MSYS2 UCRT64 window, in this folder):
+              g++ -std=c++17 -O2 -static dsa/fraudshield_dsa.cpp -o dsa/fraudshield_dsa
+3) Every time: npm run dev
+   Then open http://localhost:3000
+   First visit: set one password for the sample accounts
+   (admin, analyst, supervisor, auditor, imran.cust, mehreen.cust).
+
+OTP in Real Mode: no email is sent. The code appears in the Command Prompt window.
+Data is saved in the data folder, NOT in MySQL.
+Do not run the SQL file in the database folder.
